@@ -80,6 +80,7 @@ sources:
     load_mode: upsert               # snapshot cada 30 minutos
     target: core.fct_inventario_intradia
     natural_key: [fecha_snapshot, hora_snapshot, codigo_tienda, codigo_articulo]
+    combinaciones_esperadas: 1080   # tienda x artículo por snapshot (enunciado §2.1)
 
 quality:
   on_reject: quarantine      # quarantine | fail | skip
