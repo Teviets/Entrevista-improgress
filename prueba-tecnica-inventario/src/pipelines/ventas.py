@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from src.config.settings import PROJECT_ROOT, load_config, source_config
 from src.extractors.csv_extractor import build_extractor
-from src.loaders.fact_loaders import FullOnceLoader
+from src.loaders.fact_loaders import FullOnceLoader, UpsertLoader
 from src.pipelines.pipeline import Pipeline
 from src.quality.rules import REGLAS_VENTA, Validador
 from src.transformers.base import Chain
@@ -56,13 +56,48 @@ def ventas_historico(anio: int) -> Pipeline:
 
 
 def ventas_intradia(fecha: str, corte: str) -> Pipeline:
-    """Carga de un corte intradía. TODO — a implementar.
+    """Carga de un corte intradía.
 
-    corte: '0800' | '1400' | '2000'. Cada corte es acumulado del día.
-    Reutiliza VentaTransformer, REGLAS_VENTA y el patrón de `ventas_historico`;
-    lo que cambia es el loader (UpsertLoader) y el criterio de conflicto.
+    fecha: 'AAAA-MM-DD' (día del archivo). corte: '0800' | '1400' | '2000'.
+
+    Diferencias con `ventas_historico`:
+      · Loader: UpsertLoader. Los cortes son acumulados y el origen corrige
+        ventas ya enviadas; gana la versión con fecha_actualizacion mayor.
+      · Sin `Deduplicate` en la cadena: su criterio es "último visto gana" y
+        aquí debe ganar la fecha_actualizacion mayor; eso lo hace el loader.
+      · El archivo NO se salta si ya fue procesado: la idempotencia la da el
+        upsert, y así un reproceso (backfill, dimensión corregida) sí
+        reintenta las filas que antes se rechazaron. Se registra igual en
+        etl.archivo_procesado para trazabilidad.
+      · Ventas tardías: sk_fecha sale de fecha_hora (cuándo ocurrió la venta),
+        no del día del archivo. Lo resuelve VentaTransformer.
     """
-    raise NotImplementedError("TODO: implementar")
+    nombre = "fct_venta_intradia"
+    cfg = source_config(nombre)
+    fecha_archivo = fecha.replace("-", "")
+    if len(fecha_archivo) != 8 or not fecha_archivo.isdigit():
+        raise ValueError(f"fecha inválida: {fecha!r}; se espera AAAA-MM-DD")
+    ruta = PROJECT_ROOT / cfg["path_pattern"].format(fecha_archivo=fecha_archivo, corte=corte)
+    if not ruta.exists():
+        raise FileNotFoundError(f"No llegó el corte {corte} del {fecha}: {ruta}")
+
+    quality = load_config()["quality"]
+    pipeline = Pipeline(
+        nombre=nombre,
+        extractor=build_extractor(cfg["extractor"], path=ruta),
+        transformer=VentaTransformer(DimensionResolver().cargar()),
+        loader=UpsertLoader(
+            cfg["target"],
+            cfg["natural_key"],
+            COLUMNAS_VENTA,
+            update_column=cfg.get("update_column", "fecha_actualizacion"),
+        ),
+        validador=Validador(REGLAS_VENTA, quality.get("max_reject_ratio")),
+        parametros={"fecha": fecha, "corte": corte},
+    )
+
+    _al_terminar(pipeline, nombre, ruta)
+    return pipeline
 
 
 # --------------------------------------------------------------------------
