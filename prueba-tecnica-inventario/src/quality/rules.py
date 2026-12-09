@@ -89,4 +89,11 @@ REGLAS_VENTA: list[Regla] = [
 #     (¿se rechaza el registro o se trunca a cero?) y documentarlo
 #   - costo_promedio no negativo
 # ---------------------------------------------------------------------------
-REGLAS_INVENTARIO: list[Regla] = []
+REGLAS_INVENTARIO: list[Regla] = [
+    ("llave_natural_completa", _no_nulo("sk_fecha", "hora_snapshot", "sk_tienda", "sk_articulo")),
+    ("articulo_existe_en_dimension", _no_nulo("sk_articulo")),
+    ("tienda_existe_en_dimension", _no_nulo("sk_tienda")),
+    ("unidades_disponibles_no_nula", lambda r: r.get("unidades_disponibles") is not None),
+    ("costo_promedio_no_negativo", lambda r: r.get("costo_promedio") is None or r["costo_promedio"] >= 0),
+    ("unidades_disponibles_no_negativa", lambda r: r.get("unidades_disponibles") is None or r["unidades_disponibles"] >= 0),
+]
