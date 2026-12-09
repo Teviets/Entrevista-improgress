@@ -71,3 +71,34 @@ class Deduplicate(BaseTransformer):
             k = tuple(r.get(c) for c in self.key)
             vistos[k] = r
         yield from vistos.values()
+
+
+class SnapshotIncompleto(RuntimeError):
+    """El snapshot trae menos combinaciones de las esperadas."""
+
+
+class VerificarSnapshotCompleto(BaseTransformer):
+    """Detiene la carga si el snapshot llegó incompleto.
+
+    Cuenta combinaciones DISTINTAS de `key` (no filas): así las filas
+    repetidas no hacen pasar por completo un snapshot al que le faltan
+    combinaciones. Se cuenta lo que mandó el origen, antes de validar: un
+    rechazo de calidad no es lo mismo que una fila que nunca llegó.
+
+    Si faltan combinaciones lanza SnapshotIncompleto: el Pipeline registra la
+    ejecución como FALLO con el mensaje y no se carga nada.
+    """
+
+    def __init__(self, key: list[str], esperadas: int) -> None:
+        self.key = key
+        self.esperadas = esperadas
+
+    def transform(self, records: Iterable[dict]) -> Iterator[dict]:
+        filas = list(records)
+        recibidas = len({tuple(r.get(c) for c in self.key) for r in filas})
+        if recibidas < self.esperadas:
+            raise SnapshotIncompleto(
+                f"Snapshot incompleto: llegaron {recibidas} de {self.esperadas} "
+                f"combinaciones {self.key}; se descarta sin cargar"
+            )
+        yield from filas
