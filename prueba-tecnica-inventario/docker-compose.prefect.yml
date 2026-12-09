@@ -10,7 +10,9 @@
 # ============================================================================
 services:
   prefect-server:
-    image: prefecthq/prefect:3-latest
+    # Misma versión que el cliente (requirements.txt): con 3-latest el servidor
+    # rechaza los despliegues del cliente 3.0.0 (422 extra_forbidden).
+    image: prefecthq/prefect:3.0.0-python3.12
     container_name: inv_prefect_server
     command: prefect server start --host 0.0.0.0
     ports:

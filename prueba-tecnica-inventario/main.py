@@ -9,6 +9,7 @@ Comandos previstos (los de dimensiones ya funcionan):
     python main.py inventario-historico --periodo 202512
     python main.py inventario-intradia --fecha 2026-03-02 --hora 0630
     python main.py cerrar-inventario   --fecha 2026-03-02
+    python main.py refrescar-kpis
 
 Puedes cambiar la interfaz si lo justificas, pero debe permitir ejecutar
 cualquier flujo para un parámetro dado (esto es lo que habilita el backfill
@@ -18,7 +19,7 @@ from __future__ import annotations
 
 import argparse
 
-from src.pipelines import dimensiones, inventario, ventas
+from src.pipelines import dimensiones, inventario, kpis, ventas
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -54,6 +55,9 @@ def build_parser() -> argparse.ArgumentParser:
     ci = sub.add_parser("cerrar-inventario")
     ci.add_argument("--fecha", required=True)
     ci.set_defaults(fn=lambda x: inventario.cerrar_inventario_dia(x.fecha))
+
+    rk = sub.add_parser("refrescar-kpis")
+    rk.set_defaults(fn=lambda x: kpis.refrescar_kpis())
 
     return p
 
